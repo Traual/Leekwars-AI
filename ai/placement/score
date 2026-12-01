@@ -8,13 +8,14 @@ class Placement {
     static HEAL_ATTENUATION = 0.6
 
     // Fraction de ma vie courante menacée, par tranches cumulées et continues.
-    // Les 10 premiers % sont gratuits ; poids 1 / 2 / 4 / 20 ensuite.
+    // Le danger projeté est un pire cas : les 25 premiers % sont gratuits, puis chaque
+    // vie menacée coûte 0,4 jusqu'à 1 fois ma vie, 0,6 jusqu'à 2 fois, 1 jusqu'à 6 fois.
+    // Au-delà, la mort est quasi certaine et on ne meurt qu'une fois : plus rien ne s'ajoute.
     static dangerRisk(ratio) {
-        if (ratio <= 0.1) return 0
-        var score = min(ratio - 0.1, 0.3) * 1
-        if (ratio > 0.4) score += min(ratio - 0.4, 0.3) * 2
-        if (ratio > 0.7) score += min(ratio - 0.7, 0.3) * 4
-        if (ratio > 1) score += (ratio - 1) * 20
+        if (ratio <= 0.25) return 0
+        var score = min(ratio - 0.25, 0.75) * 0.4
+        if (ratio > 1) score += min(ratio - 1, 1) * 0.6
+        if (ratio > 2) score += min(ratio - 2, 4) * 1
         return score
     }
 
