@@ -423,27 +423,52 @@ class ActionsClass {
 				for (var cell: var _mp in WalkCells.MAX) {
 					if (!(cell in catalog.COVERED_CELLS)) missing[cell] = true
 				}
+				var partial = false
 				if (!mapIsEmpty(missing)) {
 					if (sorted == null) sorted = WalkCellsClass.LoadSortedWalkCells(WalkCells)
 					var cells = []
 					for (var cell in sorted) if (cell in missing) push(cells, cell)
-					var additions = info.AREA == AREA_FIRST_INLINE
-						? getFirstInlineActions(State, info, item, cells, BaseHash)
-						: getActionsOnEveryone(State, item, BaseHash, cells, LeekCells, missing)
-					for (var group in additions) {
-						var known = catalog.BY_SIGNATURE[group.SIGNATURE]
-						if (known == null) {
-							catalog.BY_SIGNATURE[group.SIGNATURE] = group
-							push(catalog.GROUPS, group)
-						} else {
-							if (known == group) continue // groupe ponctuel complet déjà partagé
-							for (var from: var to in group.ORIGINS) known.addOrigin(from, to)
+					// Sous trois cœurs, une seule arme peut coûter plus que tout le budget (349
+					// origines à froid, plus de 350 k) : le domaine s'étend alors par paquets
+					// d'origines, les moins chères à atteindre d'abord, et s'arrête entre deux
+					// paquets. Seules les origines calculées sont marquées couvertes.
+					var nCells = count(cells)
+					var step = OPS_ORIGIN_CHUNK > 0 ? OPS_ORIGIN_CHUNK : nCells
+					for (var start = 0; start < nCells; start += step) {
+						if (start > 0 && getOperations() + OPS_SEARCH_MARGIN > OPS_DEADLINE) {
+							partial = true
+							break
+						}
+						var part = cells
+						var partSet = missing
+						if (step < nCells) {
+							part = arraySlice(cells, start, min(nCells, start + step))
+							partSet = [:]
+							for (var cell in part) partSet[cell] = true
+						}
+						var additions = info.AREA == AREA_FIRST_INLINE
+							? getFirstInlineActions(State, info, item, part, BaseHash)
+							: getActionsOnEveryone(State, item, BaseHash, part, LeekCells, partSet)
+						for (var group in additions) {
+							var known = catalog.BY_SIGNATURE[group.SIGNATURE]
+							if (known == null) {
+								catalog.BY_SIGNATURE[group.SIGNATURE] = group
+								push(catalog.GROUPS, group)
+							} else {
+								if (known == group) continue // groupe ponctuel complet déjà partagé
+								for (var from: var to in group.ORIGINS) known.addOrigin(from, to)
+							}
+						}
+						if (step < nCells) {
+							for (var cell: var _covered in partSet) catalog.COVERED_CELLS[cell] = true
 						}
 					}
 					// Même une origine sans visée légale a été calculée : ne pas la retenter.
-					for (var cell: var _covered in missing) catalog.COVERED_CELLS[cell] = true
+					if (!partial) {
+						for (var cell: var _covered in missing) catalog.COVERED_CELLS[cell] = true
+					}
 				}
-				catalog.COVERED_DOMAINS[domain] = true
+				if (!partial) catalog.COVERED_DOMAINS[domain] = true
 			}
 			pushAll(result, catalog.GROUPS)
 		}

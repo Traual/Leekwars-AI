@@ -514,6 +514,14 @@ global OPS_EXEC_MAX = 20000
 // quand il ne reste plus que ca. Mesure : un deplacement-puis-lancer reel coute 3 682 operations
 // en mediane et 16 194 au pire sur 77 executions ; 25 000 couvre le pire cas vu.
 global OPS_MOVE_MARGIN = 25000
+// Part de la recherche que la première validation du danger n'a pas le droit d'entamer, en
+// fraction du budget de planification qui reste. Si le danger ne tient pas dans le reste, cette
+// part finance une recherche au seul coût spatial au lieu d'un tour sans action. Nulle à partir
+// de trois cœurs, où la première validation tient ; Play la fixe sous ce seuil (1 à un cœur).
+global OPS_FALLBACK_SHARE = 0
+// Taille des paquets d'origines quand l'énumération des actions avec déplacement s'interrompt
+// en cours d'arme. 0 = une arme d'un seul tenant ; Play la fixe sous trois cœurs.
+global OPS_ORIGIN_CHUNK = 0
 // Actions restantes du meilleur plan après retrait de son premier cast : quand le budget
 // ne finance plus un plan, ses actions suivantes se jouent telles quelles.
 global SEARCH_LAST_CHAIN = []

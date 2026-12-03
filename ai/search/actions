@@ -23,6 +23,19 @@ class ActionSuite {
 		return FinalCell.evaluate(State, node.BASE_HASH, node.CONTEXT_BY_SIDE, node.HFP_BY_SIDE, combinedHfp, node.ME_WALK_FINGERPRINT, truncateAt, true, covid)
 	}
 
+	// Clôture au seul coût spatial, sans carte de soin ni plan de danger : le repli de la
+	// recherche quand le budget ne finance pas le danger. Le mémo n'est pas lu, pour que tous les
+	// plans d'une même recherche se comparent sur la même pénalité.
+	static spatialCloseOf(node, truncateAt) {
+		var State = StateClass.materializeNodeState(node)
+		var covid = node.COVID_CONTEXT
+		if (covid == null) {
+			covid = CovidPlacement.prepare(State)
+			node.COVID_CONTEXT = covid
+		}
+		return FinalCell.evaluate(State, node.BASE_HASH, node.CONTEXT_BY_SIDE, node.HFP_BY_SIDE, combinedHfpOf(node), node.ME_WALK_FINGERPRINT, truncateAt, false, covid, false)
+	}
+
 	static combinedHfpOf(node) {
 		if (node.COMBINED_HFP == null) {
 			var combined = 0

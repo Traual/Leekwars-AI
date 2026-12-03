@@ -543,10 +543,26 @@ La recherche utilise le garde commun `getOperations() + OPS_SEARCH_MARGIN <= OPS
 avec une marge de 250 000. Les 128 tentatives sont un maximum ; aucune largeur de beam,
 cible d'expansion ni quota par première action ne s'ajoute à ce garde.
 
+Sous trois cœurs, ces valeurs absolues mangeraient le plafond : à un cœur, la fin de tour
+et la marge prendraient 750 000 des 1 000 000 d'opérations, alors que la préparation de la
+racine en coûte déjà ~370 000 en 4 contre 4. `Play.scaleBudgetToCap` les ramène donc, une
+fois par combat, à un quart du plafond pour la fin de tour, un cinquième pour le placement
+et un dixième pour la marge. Un bulbe reçoit la moitié de ce qui dépasse le premier million :
+rien à un cœur, 500 000 à deux. À partir de trois cœurs, toutes ces valeurs restent intactes.
+
 Les plans sont évalués avec leur placement et leur danger avant d'être retenus.
 Une clôture interrompue ne devient pas un score exact. La meilleure suite déjà validée
 reste disponible, et les géométries complètes déjà construites restent en cache.
 Les constructeurs de danger et de soin conservent leurs protections de budget.
+
+Le premier plan d'une recherche, ne rien faire, ouvre la validation du danger. S'il ne la
+finance pas, aucun autre ne le pourra : toute la recherche clôt alors ses plans au seul coût
+spatial, comme le placement réel quand le danger n'est plus financé, plutôt que de finir le
+tour sans action. Sous trois cœurs, cette première validation ne prend qu'une part du budget
+de planification (rien à un cœur, où elle n'aboutit jamais, la moitié à deux) pour laisser de
+quoi chercher ensuite. L'énumération des actions avec déplacement s'y interrompt aussi par
+paquets de 32 cellules d'origine, les moins chères à atteindre d'abord : une seule arme à
+longue portée peut coûter plus que tout le budget.
 
 La réserve globale de 500 000 inclut les 300 000 strictement réservées au placement
 réel. La vidange ne peut pas les consommer ; elle vérifie le coût d'exécution observé

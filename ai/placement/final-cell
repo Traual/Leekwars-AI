@@ -64,6 +64,9 @@ class FinalCell {
         var budget = OPS_CAP - OPS_MOVE_MARGIN
         var withDanger = getOperations() + coldCost(State, combinedHfp, hfpBySide[State[Me].SIDE]) <= budget
         var res = evaluate(State, BaseHash, contextBySide, hfpBySide, combinedHfp, meWalkFp, budget, withDanger)
+        // Un résultat complet en cache tient déjà compte du danger, même quand le budget
+        // n'en finance plus une reconstruction. Avertir uniquement pour le vrai repli.
+        if (!LAST_WITH_DANGER) debugW("[placement] danger not taken into account: spatial cost only")
         debug("Best final cell: " + res[0] + " (pénalité: " + res[1] + ", net: " + res[2] + ")")
         CovidPlacement.debugChoice(State, res[0], res[1], res[2], LAST_WITH_DANGER)
         return res[0]
@@ -190,10 +193,12 @@ class FinalCell {
      *        trouvé : près du plafond pour le placement réel, plus tôt pour le reclassement du BFS
      * @param withDanger faux quand le budget ne finance plus le danger des cellules : la pénalité
      *        se réduit alors au coût spatial, et le résultat n'entre pas dans le mémo
+     * @param readMemo faux pour ignorer un résultat complet déjà mémorisé : la recherche au seul
+     *        coût spatial compare tous ses plans sur la même pénalité
      * @return [meilleure cellule, pénalité signée, net à cette cellule], suivi de true si le
      *        balayage a été tronqué — sa pénalité n'est alors qu'un majorant du minimum
      */
-    static evaluate(State, BaseHash, contextBySide, hfpBySide, combinedHfp, meWalkFp, truncateAt, withDanger, covid = null) {
+    static evaluate(State, BaseHash, contextBySide, hfpBySide, combinedHfp, meWalkFp, truncateAt, withDanger, covid = null, readMemo = true) {
         BenchOps.Start("FinalCell")
         if (ROOT_ALLY_SUPPORT == null) AllySupport.prepare(State)
         if (ROOT_ENEMY_OFFENSE == null) EnemyOffense.prepare(State, BaseHash)
@@ -220,15 +225,12 @@ class FinalCell {
         // BaseHash seul n'encode pas ces inputs du soutien de placement.
         var memoKey = mix64(mix64(BaseHash ^ seed) ^ mix64(meWalkFp) ^ ROOT_ALLY_SUPPORT.HASH ^ ROOT_ENEMY_OFFENSE.HASH)
         if (covid.ACTIVE) memoKey = addValueToBinHash(memoKey, covid.HASH)
-        if (memoKey in FINAL_PLACEMENT_CACHE) {
+        if (readMemo && memoKey in FINAL_PLACEMENT_CACHE) {
             LAST_WITH_DANGER = true
             BenchOps.Stop("FinalCell")
             return FINAL_PLACEMENT_CACHE[memoKey]
         }
         LAST_WITH_DANGER = withDanger
-        // Un résultat complet en cache tient déjà compte du danger, même quand le budget
-        // n'en finance plus une reconstruction. Avertir uniquement pour le vrai repli.
-        if (!withDanger) debugW("[placement] danger not taken into account: spatial cost only")
 
         // Cellules accessibles avec mes MP restants.
         var possibleCells = WalkCellsClass.getMaxLayer(State, Me, BaseHash)

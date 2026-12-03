@@ -18,7 +18,10 @@ class Play {
 		var failCounts = [: ]
 		// Plafond du moteur, lu une seule fois par combat : getCores() vaut 15 operations et,
 		// dans un bulbe, rendrait SES coeurs alors que le compteur est celui de l'invocateur.
-		if (OPS_CAP == null) OPS_CAP = getCores() * 1000000
+		if (OPS_CAP == null) {
+			OPS_CAP = getCores() * 1000000
+			scaleBudgetToCap()
+		}
 		// Chaine du dernier plan, remise a zero a chaque tour : la vidange ne doit jamais
 		// rejouer celle d'un autre tour ni celle d'une autre entite (poireau et bulbes
 		// partagent la VM, donc les globals).
@@ -86,6 +89,31 @@ class Play {
 		var finalMove = WalkCellsClass.MoveTo(this_Final_Cell, State, this_Base_Hash)
 		// Échec du placement final : seulement loggé — aucune nouvelle boucle ici.
 		if (!finalMove[0]) debugE("[FAIL] MoveTo final " + finalMove[1] + " code " + finalMove[2] + " cell " + getCell() + " -> visait " + this_Final_Cell)
+	}
+
+	/*
+	 * Ramène les réserves d'opérations à la taille du plafond, une fois par combat.
+	 *
+	 * Elles sont calibrées entre 4 et 12 cœurs. À un cœur, 500 k de fin de tour plus 250 k de
+	 * marge sur un plafond de 1 M ne laisseraient rien après la préparation de la racine (~370 k
+	 * en 4 contre 4). Sous trois cœurs, chaque réserve devient une part du plafond ; à partir de
+	 * trois cœurs, elles gardent leurs valeurs mesurées.
+	 */
+	scaleBudgetToCap() {
+		OPS_RESERVE_TURN = min(OPS_RESERVE_TURN, floor(OPS_CAP / 4))
+		OPS_RESERVE_PLACEMENT = min(OPS_RESERVE_PLACEMENT, floor(OPS_CAP / 5))
+		OPS_SEARCH_MARGIN = min(OPS_SEARCH_MARGIN, floor(OPS_CAP / 10))
+		// Un bulbe ne finance pas une décision (~530 k de coût fixe) à un cœur sans affamer son
+		// invocateur. Le premier million revient au poireau, la moitié de chaque million suivant
+		// aux bulbes, jusqu'à leur part pleine à trois cœurs.
+		OPS_RESERVE_PER_BULB = min(OPS_RESERVE_PER_BULB, max(0, floor((OPS_CAP - 1000000) / 2)))
+		// La première validation du danger coûte des centaines de milliers d'opérations à froid,
+		// des millions en équipe : à un cœur elle n'aboutit jamais, même en solo. Elle n'y est
+		// pas tentée, prend la moitié du budget de planification à deux cœurs et tout à trois.
+		OPS_FALLBACK_SHARE = min(1, max(0, (3000000 - OPS_CAP) / 2000000))
+		// Une arme à longue portée depuis toutes les cellules atteignables coûte plus que la marge
+		// de recherche : son énumération s'interrompt alors par paquets de 32 origines (~40 k).
+		if (OPS_CAP < 3000000) OPS_ORIGIN_CHUNK = 32
 	}
 
 	/*

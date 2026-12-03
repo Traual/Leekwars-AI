@@ -121,6 +121,11 @@ class EvolutionContext {
     REUSED_PLANS = 0
     VALID_REUSED_PLANS = 0
     EXHAUSTED = false
+    // Vrai quand le danger ne s'est pas financé : toute la recherche clôt alors ses plans au seul
+    // coût spatial, comme le placement réel quand le budget ne paie plus le danger.
+    SPATIAL = false
+    // Limite de la première validation du danger, en deçà de la date limite sous trois cœurs.
+    DANGER_LIMIT = 0
     SEEN = [:]
     SEED = 1
     constructor(root, side, initial) {
@@ -128,6 +133,7 @@ class EvolutionContext {
         this.SIDE = side
         this.INITIAL = initial
         this.SEED = ((Me + 1) * 19349663 + getTurn() * 83492791 + root.END_STATS[Me].TP * 31) & 2147483647
+        this.DANGER_LIMIT = OPS_DEADLINE - OPS_FALLBACK_SHARE * max(0, OPS_DEADLINE - getOperations())
     }
     // RNG privé : chercher ne doit pas déplacer les jets critiques du vrai moteur.
     draw(size) {
@@ -304,7 +310,22 @@ class OnlineEvolution {
         var key = ""
         for (var gene in plan.GENES) key += gene.KEY + ";"
         if (key in context.SEEN) { context.DUPLICATES++; return context.SEEN[key] }
-        var close = ActionSuite.closeOf(prefix.NODE, OPS_DEADLINE, context.BEST != null)
+        var close = null
+        if (!context.SPATIAL) {
+            var validated = context.BEST != null
+            // Sans budget pour le danger, la tentative ne ferait que réchauffer des géométries.
+            if (validated || getOperations() + OPS_SEARCH_MARGIN <= context.DANGER_LIMIT) {
+                close = ActionSuite.closeOf(prefix.NODE, validated ? OPS_DEADLINE : context.DANGER_LIMIT, validated)
+            }
+            // Le premier plan n'a pas pu valider le danger : aucun ne le pourra dans ce budget.
+            // La recherche entière passe au coût spatial plutôt que de finir sans action.
+            if (!validated && (close == null || count(close) > 3)) {
+                context.SPATIAL = true
+                close = room(context) ? ActionSuite.spatialCloseOf(prefix.NODE, OPS_DEADLINE) : null
+            }
+        } else {
+            close = ActionSuite.spatialCloseOf(prefix.NODE, OPS_DEADLINE)
+        }
         if (close == null || count(close) > 3) {
             // Une nouvelle géométrie peut être trop froide, alors qu'un autre plan
             // est encore finançable dans les caches chauds. Ne pas arrêter tout ici.
@@ -464,7 +485,8 @@ class OnlineEvolution {
             + " | resumed plans: " + context.VALID_REUSED_PLANS + "/" + context.REUSED_PLANS
             + " | simulations: " + context.SIMULATIONS + " | cached prefixes: " + context.PREFIX_HITS)
         if (best == null) { debugW("[OEP] danger not taken into account: no affordable terminal plan, stop actions"); return null }
-        SEARCH_LAST_CHAIN_DANGER_VALIDATED = true
+        SEARCH_LAST_CHAIN_DANGER_VALIDATED = !context.SPATIAL
+        if (context.SPATIAL) debugW("[OEP] danger not taken into account: spatial-only search")
         if (count(best.GENES) == 0) { debug("[OEP] no action selected: idle plan wins terminal scoring"); return null }
         var chain = []
         for (var i = 1; i < count(best.PREFIXES); i++) push(chain, best.PREFIXES[i].NODE.ACTION)
